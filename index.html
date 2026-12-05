@@ -1143,5 +1143,269 @@
   route();
 })();
 </script>
+
+<style id="fx-style">
+/* ===================== 视觉增强层（配色不变，只加动效） ===================== */
+#fxParticles{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;opacity:.9}
+#fxCursor{position:fixed;left:0;top:0;width:560px;height:560px;margin:-280px 0 0 -280px;border-radius:50%;
+  pointer-events:none;z-index:1;mix-blend-mode:screen;opacity:0;transition:opacity .4s ease;will-change:transform;
+  background:radial-gradient(circle,rgba(47,227,196,.10),rgba(47,227,196,.05) 38%,rgba(47,227,196,0) 70%)}
+body.fx-pointer #fxCursor{opacity:1}
+#fxProgress{position:fixed;left:0;top:0;height:2px;width:0;z-index:80;pointer-events:none;
+  background:linear-gradient(90deg,var(--accent),var(--gold));box-shadow:0 0 14px rgba(47,227,196,.6)}
+main{position:relative;z-index:2}
+footer{position:relative;z-index:2}
+
+/* 入场：错峰浮现 */
+.fx-rv{opacity:0;transform:translateY(22px) scale(.994);filter:blur(2px);
+  transition:opacity .66s cubic-bezier(.16,1,.3,1) var(--fx-d,0ms),
+             transform .66s cubic-bezier(.16,1,.3,1) var(--fx-d,0ms),
+             filter .66s ease var(--fx-d,0ms)}
+.fx-rv.fx-in{opacity:1;transform:none;filter:blur(0)}
+
+/* 卡片：3D 倾斜 + 扫光 + 悬停高光 */
+.fx-tilt{transition:transform .5s cubic-bezier(.16,1,.3,1),border-color .25s,box-shadow .35s;will-change:transform}
+.fx-tilt.fx-tilting{transition:transform .1s linear,border-color .25s,box-shadow .35s}
+.fx-tilt:hover{border-color:rgba(47,227,196,.42);box-shadow:0 18px 44px -26px rgba(47,227,196,.55)}
+.fx-shine{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .3s ease;
+  background:radial-gradient(240px circle at var(--fx-mx,50%) var(--fx-my,50%),rgba(47,227,196,.13),rgba(47,227,196,0) 64%)}
+.fx-tilt:hover .fx-shine{opacity:1}
+.card::after,.entry::after{content:"";position:absolute;inset:0;pointer-events:none;opacity:0;
+  background:linear-gradient(118deg,transparent 32%,rgba(47,227,196,.10) 50%,rgba(231,169,76,.08) 58%,transparent 72%);
+  background-size:260% 260%;background-position:0% 0%}
+.card:hover::after,.entry:hover::after{opacity:1;animation:fxSweep 1.25s cubic-bezier(.16,1,.3,1)}
+@keyframes fxSweep{from{background-position:120% 0%}to{background-position:-60% 0%}}
+
+/* 磁吸按钮 */
+.fx-mag{transition:transform .32s cubic-bezier(.16,1,.3,1)}
+
+/* 标题微光与呼吸 */
+.hero h1,.sec-head h2{text-shadow:0 0 26px rgba(47,227,196,.16)}
+.hero h1{animation:fxBreath 8s ease-in-out infinite}
+@keyframes fxBreath{0%,100%{text-shadow:0 0 22px rgba(47,227,196,.12)}50%{text-shadow:0 0 38px rgba(47,227,196,.26),0 0 10px rgba(231,169,76,.12)}}
+.kicker{background:linear-gradient(90deg,var(--accent),var(--gold),var(--accent));background-size:220% auto;
+  -webkit-background-clip:text;background-clip:text;color:transparent;animation:fxShimmer 7s linear infinite}
+.kicker::before{background:linear-gradient(90deg,var(--accent),var(--gold))}
+@keyframes fxShimmer{from{background-position:0% center}to{background-position:220% center}}
+
+/* 头像与统计的柔光 */
+.portrait{transition:box-shadow .4s ease,transform .5s cubic-bezier(.16,1,.3,1)}
+.portrait:hover{transform:translateY(-3px);box-shadow:0 22px 48px -26px rgba(47,227,196,.7)}
+.stat b{background:linear-gradient(180deg,var(--ink),var(--ink-dim));-webkit-background-clip:text;background-clip:text;color:transparent}
+
+/* 滚动条 */
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-track{background:var(--bg)}
+::-webkit-scrollbar-thumb{background:linear-gradient(180deg,var(--accent-deep),var(--line));border-radius:10px}
+::-webkit-scrollbar-thumb:hover{background:var(--accent-deep)}
+
+@media (prefers-reduced-motion: reduce){
+  .fx-rv{opacity:1;transform:none;filter:none;transition:none}
+  .hero h1,.kicker,.card:hover::after,.entry:hover::after{animation:none}
+}
+</style>
+<script id="fx-script">
+(function () {
+  "use strict";
+  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var A = "47,227,196", G = "231,169,76";
+  var raf = window.requestAnimationFrame ? window.requestAnimationFrame.bind(window) : function (f) { return setTimeout(f, 16); };
+
+  /* ---------- 顶部进度条 ---------- */
+  var bar = document.createElement("div"); bar.id = "fxProgress"; document.body.appendChild(bar);
+  function onScroll() {
+    var h = document.documentElement;
+    var max = h.scrollHeight - h.clientHeight;
+    bar.style.width = (max > 0 ? Math.min(100, Math.max(0, h.scrollTop / max * 100)) : 0) + "%";
+  }
+  window.addEventListener("scroll", onScroll, { passive: true });
+  window.addEventListener("resize", onScroll, { passive: true });
+  onScroll();
+
+  /* ---------- 鼠标光晕 ---------- */
+  var cur = document.createElement("div"); cur.id = "fxCursor"; document.body.appendChild(cur);
+  var tx = window.innerWidth / 2, ty = window.innerHeight / 2, cxp = tx, cyp = ty, hasPointer = false;
+  window.addEventListener("pointermove", function (e) {
+    tx = e.clientX; ty = e.clientY;
+    if (!hasPointer) { hasPointer = true; cxp = tx; cyp = ty; document.body.classList.add("fx-pointer"); }
+  }, { passive: true });
+  document.addEventListener("mouseleave", function () { hasPointer = false; document.body.classList.remove("fx-pointer"); });
+  (function loopCursor() {
+    cxp += (tx - cxp) * 0.13; cyp += (ty - cyp) * 0.13;
+    cur.style.transform = "translate(" + cxp.toFixed(1) + "px," + cyp.toFixed(1) + "px)";
+    raf(loopCursor);
+  })();
+
+  /* ---------- 背景粒子网络 ---------- */
+  var cv = document.createElement("canvas"); cv.id = "fxParticles"; document.body.appendChild(cv);
+  var ctx = cv.getContext("2d");
+  var W = 0, H = 0, dpr = Math.min(window.devicePixelRatio || 1, 2), pts = [];
+  function resizeParticles() {
+    W = window.innerWidth; H = window.innerHeight;
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    var n = Math.max(26, Math.min(78, Math.round(W * H / 27000)));
+    pts = [];
+    for (var i = 0; i < n; i++) {
+      pts.push({
+        x: Math.random() * W, y: Math.random() * H,
+        vx: (Math.random() - .5) * .26, vy: (Math.random() - .5) * .26,
+        r: Math.random() * 1.5 + .6, gold: Math.random() < .12
+      });
+    }
+  }
+  function paintParticles() {
+    ctx.clearRect(0, 0, W, H);
+    var i, j, p1, p2, dx, dy, d2, d;
+    for (i = 0; i < pts.length; i++) {
+      var p = pts[i];
+      p.x += p.vx; p.y += p.vy;
+      if (p.x < -30) p.x = W + 30; if (p.x > W + 30) p.x = -30;
+      if (p.y < -30) p.y = H + 30; if (p.y > H + 30) p.y = -30;
+      dx = p.x - tx; dy = p.y - ty; d2 = dx * dx + dy * dy;
+      if (d2 < 30000 && d2 > 1) {
+        d = Math.sqrt(d2);
+        var f = (1 - d / 173) * 1.1;
+        p.x += dx / d * f; p.y += dy / d * f;
+      }
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 6.2832);
+      ctx.fillStyle = p.gold ? "rgba(" + G + ",.55)" : "rgba(" + A + ",.5)";
+      ctx.fill();
+    }
+    for (i = 0; i < pts.length; i++) {
+      p1 = pts[i];
+      for (j = i + 1; j < pts.length; j++) {
+        p2 = pts[j];
+        dx = p1.x - p2.x; dy = p1.y - p2.y; d2 = dx * dx + dy * dy;
+        if (d2 < 17600) {
+          ctx.strokeStyle = "rgba(" + A + "," + ((1 - d2 / 17600) * .17).toFixed(3) + ")";
+          ctx.lineWidth = .7;
+          ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+        }
+      }
+    }
+  }
+  resizeParticles();
+  window.addEventListener("resize", resizeParticles, { passive: true });
+  if (reduce) {
+    paintParticles();
+  } else {
+    (function loopParticles() {
+      if (!document.hidden) paintParticles();
+      raf(loopParticles);
+    })();
+  }
+
+  /* ---------- 入场浮现 ---------- */
+  var SEL = ".sec-head,.sec-desc,.entry,.card,.stat,.portrait-wrap,.about-grid ul,.dl-col,.drow,.hero-actions,.detail-top";
+  var io = null;
+  if (!reduce && "IntersectionObserver" in window) {
+    io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (!en.isIntersecting) return;
+        en.target.classList.add("fx-in");
+        io.unobserve(en.target);
+      });
+    }, { threshold: .1, rootMargin: "0px 0px -6% 0px" });
+  }
+  function countUp(el) {
+    if (el.getAttribute("data-fx-num")) return;
+    var txt = (el.textContent || "").trim();
+    if (!/^\d{1,6}$/.test(txt)) return;
+    el.setAttribute("data-fx-num", "1");
+    var to = parseInt(txt, 10);
+    if (reduce) return;
+    var t0 = null;
+    el.textContent = "0";
+    (function step(t) {
+      if (t0 === null) t0 = t;
+      var k = Math.min(1, (t - t0) / 900), e = 1 - Math.pow(1 - k, 3);
+      el.textContent = String(Math.round(to * e));
+      if (k < 1) raf(step);
+    })(null);
+  }
+  function arm(root) {
+    var nodes = root.querySelectorAll(SEL);
+    for (var i = 0; i < nodes.length; i++) {
+      var n = nodes[i];
+      if (n.classList.contains("fx-in")) continue;
+      n.classList.add("fx-rv");
+      n.style.setProperty("--fx-d", ((i % 7) * 55) + "ms");
+      if (reduce) { n.classList.add("fx-in"); continue; }
+      if (io) io.observe(n); else n.classList.add("fx-in");
+    }
+    var nums = root.querySelectorAll(".stat b");
+    for (var k = 0; k < nums.length; k++) countUp(nums[k]);
+  }
+
+  /* ---------- 倾斜 / 磁吸 ---------- */
+  var TILT = ".card,.entry";
+  var MAG = ".btn-primary,.btn-ghost,.nav-cta,.dl-btn,.nav-links a";
+  var curCard = null;
+  function resetTilt() {
+    if (!curCard) return;
+    curCard.style.transform = "";
+    curCard.classList.remove("fx-tilting");
+    curCard = null;
+  }
+  document.addEventListener("pointermove", function (e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    var card = t.closest(TILT);
+    if (card) {
+      if (curCard && curCard !== card) resetTilt();
+      curCard = card;
+      var r = card.getBoundingClientRect();
+      var px = e.clientX - r.left, py = e.clientY - r.top;
+      var rx = ((py / r.height) - .5) * -6, ry = ((px / r.width) - .5) * 6;
+      if (reduce) { rx = 0; ry = 0; }
+      card.classList.add("fx-tilting");
+      card.style.transform = "perspective(900px) rotateX(" + rx.toFixed(2) + "deg) rotateY(" + ry.toFixed(2) + "deg) translateZ(0)";
+      var sh = card.querySelector(".fx-shine");
+      if (!sh) { sh = document.createElement("i"); sh.className = "fx-shine"; card.appendChild(sh); }
+      sh.style.setProperty("--fx-mx", px.toFixed(0) + "px");
+      sh.style.setProperty("--fx-my", py.toFixed(0) + "px");
+    } else {
+      resetTilt();
+    }
+    var mag = t.closest(MAG);
+    if (mag && !reduce) {
+      var mr = mag.getBoundingClientRect();
+      var mx = (e.clientX - (mr.left + mr.width / 2)) / mr.width;
+      var my = (e.clientY - (mr.top + mr.height / 2)) / mr.height;
+      mag.classList.add("fx-mag");
+      mag.style.transform = "translate(" + (mx * 4).toFixed(2) + "px," + (my * 3).toFixed(2) + "px)";
+    }
+  }, { passive: true });
+  document.addEventListener("pointerout", function (e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    var mag = t.closest(MAG);
+    if (mag) mag.style.transform = "";
+    var card = t.closest(TILT);
+    if (card && (!e.relatedTarget || !card.contains(e.relatedTarget))) resetTilt();
+  }, { passive: true });
+  window.addEventListener("blur", resetTilt);
+
+  /* ---------- 路由切换时重放 ---------- */
+  function refresh(replay) {
+    var page = document.querySelector(".page.active") || document.body;
+    if (replay) {
+      var olds = page.querySelectorAll(SEL);
+      for (var i = 0; i < olds.length; i++) olds[i].classList.remove("fx-in", "fx-rv");
+      void page.offsetWidth;
+      var nums = page.querySelectorAll(".stat b");
+      for (var j = 0; j < nums.length; j++) nums[j].removeAttribute("data-fx-num");
+    }
+    arm(page);
+    onScroll();
+  }
+  window.addEventListener("hashchange", function () {
+    setTimeout(function () { refresh(true); }, 60);
+  });
+  refresh(false);
+})();
+</script>
+
 </body>
 </html>
